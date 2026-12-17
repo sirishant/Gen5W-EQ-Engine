@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.8.7-creta.2 (HMG-API 2.0 port)
+
+Uses the upstream Android launcher icon from commit 8f5cc60b. The audio
+processing and CarPlay sample-rate handling are unchanged from creta.1.
+The Creta Electric runs creta.1. The icon update has passed off-car
+checks and still needs vehicle confirmation.
+
+## 0.8.7-creta.1 (HMG-API 2.0 port)
+
+EQ Engine 0.8.7 as an HMG-API 2.0 mod for the Hyundai Creta Electric (India, 260902), without
+NEMESIS; see hmgapi/README.md. The NEMESIS package and its build are unchanged.
+
+- The filter goes into Android's effects list through HMG-API's "effects" change, and the
+  converter tables and the CarPlay layer are added files: no bind mounts, nothing of the car's
+  copied.
+- EQ on CarPlay: the layer is loaded by the mod's hook in the CarPlay app after the app loads its
+  CarPlay library (on the car's two library builds named in conf/carplay.md5 only), instead of a
+  copy of that library mounted over it.
+- The app's root actions go through the mod's root channel, a local socket that answers the EQ
+  Engine app only and runs only the actions the app uses.
+- Android's audio is restarted only in P (gear.park 1, which the Creta reports once the car is
+  READY); otherwise the action is refused with the reason.
+- The Lab driver watch is left out.
+- State lives in the mod's folder and the settings in the app's, so removing the mod in HMG-API
+  leaves nothing behind.
+
 ## 0.8.7
 
 All the changes from 0.8.6. Tested on the Ioniq 5 (260903) with Android Auto and wireless CarPlay.
