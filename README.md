@@ -1,5 +1,7 @@
 # EQ Engine
 
+This branch contains the [HMG-API port](hmgapi/README.md) for Creta Electric India 260902. The .2 Android icon change has been tested off-car. The release links below belong to upstream.
+
 **[Wiki (the manual)](https://github.com/alexkozler/Gen5W-EQ-Engine/wiki)** · [Install](#install) · [Troubleshooting](https://github.com/alexkozler/Gen5W-EQ-Engine/wiki/Troubleshooting) ·
 [Releases](https://github.com/alexkozler/Gen5W-EQ-Engine/releases) · [Verified vehicles](#verified-vehicles)
 
