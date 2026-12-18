@@ -1,7 +1,7 @@
 # EQ Engine as an HMG-API 2.0 mod (no NEMESIS)
 
 EQ Engine 0.8.7 by alexkozler, ported to an [HMG-API](https://github.com/Open-HMG/HMG-API) 2.0
-mod for head units that run HMG-API without NEMESIS. Built and tested off-car for the Hyundai
+mod for head units that run HMG-API without NEMESIS. Built for the Hyundai
 Creta Electric, India, firmware 260902 (`SU2IEV.IND.0000.V103.001.260902`); mod.json's `"system"`
 names only that build.
 
@@ -10,6 +10,24 @@ names only that build.
 > must make the complete corresponding source available with it** (AGPL-3.0 sections 4-6 and
 > 13). The package carries it: `source/eq-engine-src.tar.gz`, made by the build from this tree,
 > and `SOURCE.txt` says so.
+
+## Vehicle observations
+
+This source snapshot keeps the test build's version labels. The mod is
+`0.8.7-creta.4` and the Android manifest still reports `0.8.7-creta.3`.
+
+- On December 17, the Hold helper failed to find `audioeffect_jni` three times.
+  On December 18, with explicit library paths for that helper, the mixer and link
+  reported 48,000 Hz and the output measurement was 47,996 frames/s during Android Auto.
+  The HMG-API build also changed, so these runs do not isolate either path setting.
+- An earlier wireless CarPlay test on December 17 showed the watcher loaded in the
+  factory app with four of four imports and zero music buffers at export. The
+  resampler reported quality 4. CarPlay audio processing and the wired format
+  still need verification.
+- On this snapshot `bash hmgapi/test/run.sh` passed 65 channel checks, seven
+  CarPlay hook checks and 30 simulated unit checks in each of mksh and dash.
+  The separate action suite had timing-dependent failures in both the upstream
+  baseline and the port. Cross-vehicle compatibility remains unverified.
 
 ## What is where
 

@@ -983,6 +983,17 @@ hal_since() {
 out_log() {
     echo "$(uptime_s) $*" >> $OUTLOG
     chmod 644 $OUTLOG
+    # Only fixed diagnostics from this service go to the public log. Keep driver
+    # output, process names, helper stderr and individual sessions in the report.
+    case "$1" in
+        "retrying the link measurement"*|"48 kHz keeper started"*)
+            rate_log "$1" ;;
+    esac
+}
+
+rate_log() {
+    [ "$HOST" = hmgapi ] || return 0
+    log -p i -t EQEngine "output: $1" >/dev/null 2>&1 || :
 }
 
 # keep_note <state> <note>: what the app shows. state: 48k | 44k | held | mismatch | unsafe |
@@ -997,6 +1008,7 @@ keep_note() {
     K_NOTED="$1|$2|$_nf|$_nr|$_no"
     K_STATE=$1
     K_NOTE=$2
+    rate_log "state=$1 want=$K_WANT mixer=$K_OUT link=$_nr fps=$_nf"
     {
         echo "want=$K_WANT"
         echo "state=$1"
@@ -1046,6 +1058,21 @@ r48_send() {
     # plays and the driver's line is read after the silence, so the silence lasts only seconds
     if [ -z "$R48_QUICK" ] && [ -n "$LR" ] && [ "$LR" = $_want ] && [ "$SR1" = $_want ]; then
         set -- $(link_of $K_TID 3000)
+        # A pause or a counter rollover inside the 3 s sample yields no
+        # reading. Allow one new window, without another setParameters call.
+        # Never retry an actual wrong speed or a different output/server.
+        if [ "$HOST" = hmgapi ] && [ "$_want" = 48000 ] && [ -z "$1" ] &&
+                [ "$ANS" = "status 0" ] && [ "$(ms_pid)" = "$K_PID" ] &&
+                [ "$(link_now "$K_TID")" = "$LP RUNNING $_want" ] &&
+                [ "$(main_out)" = "$K_IO $K_TID $_want" ]; then
+            out_log "retrying the link measurement once at 48000 Hz"
+            set -- $(link_of "$K_TID" 3000)
+            [ "$(ms_pid)" = "$K_PID" ] || { SEEN="the audio server stopped"; return 3; }
+            if [ "$1" != "$LP" ] || [ "$(link_now "$K_TID")" != "$LP RUNNING $_want" ] ||
+                    [ "$(main_out)" != "$K_IO $K_TID $_want" ]; then
+                set --
+            fi
+        fi
         [ -n "$1" ] && { LP=$1; LR=$2; LF=${3%%.*}; }
         # (after 0.7.6) the driver's own line is read by keep_change after the hold and the
         # buffer check (logcat takes seconds on the car)
@@ -1239,6 +1266,12 @@ af_scan() {
 
 # the installed app's package (Hold.java is in it)
 hold_apk() {
+    # Under HMG-API run the Hold class from the same signed mod as the
+    # service. The app slot can change while Android replaces the APK.
+    if [ "$HOST" = hmgapi ]; then
+        [ -f "$M/app/EQEngine.apk" ] && echo "$M/app/EQEngine.apk"
+        return
+    fi
     _apk=""
     for _f in $SYS/data/app/com.eqengine.app-*.apk; do
         [ -f "$_f" ] && _apk=$_f
@@ -1264,7 +1297,9 @@ hold_start() {
     [ -n "$_apk" ] || { HOLD_WHY="EQ Engine's app package was not found"; return 1; }
     rm -rf $HOLD_D
     mkd $HOLD_D
-    CLASSPATH=$_apk $APP_PROCESS /system/bin com.eqengine.app.Hold $HOLD_D $HOLD_MAX "$@" < /dev/null > $HOLD_D/out.txt 2>&1 &
+    # The service can launch this child without a Dalvik JNI search path.
+    # Scope the factory paths to Hold, including its AudioEffect dependencies.
+    LD_LIBRARY_PATH=/vendor/lib:/system/lib CLASSPATH=$_apk $APP_PROCESS -Djava.library.path=/vendor/lib:/system/lib /system/bin com.eqengine.app.Hold $HOLD_D $HOLD_MAX "$@" < /dev/null > $HOLD_D/out.txt 2>&1 &
     echo $! > $HOLD_D/pid
     _i=0
     while [ $_i -lt 15 ]; do
@@ -1279,7 +1314,19 @@ hold_start() {
         HOLD_WHY=${_hs#failed }
         break
     done
-    [ -n "$HOLD_WHY" ] || HOLD_WHY="the helper did not answer within 15 s"
+    if [ -z "$HOLD_WHY" ]; then
+        HOLD_WHY="the helper did not answer within 15 s"
+        # Do not copy arbitrary VM stderr to the shared report.
+        if [ -s "$HOLD_D/out.txt" ]; then
+            while read -r _err; do
+                case "$_err" in
+                    *ClassNotFound*|*NoClassDefFound*) HOLD_WHY="the helper class was not found"; break ;;
+                    *"Permission denied"*) HOLD_WHY="the helper was denied access"; break ;;
+                    *dexopt*|*dalvik-cache*) HOLD_WHY="the helper could not load its dex cache"; break ;;
+                esac
+            done < "$HOLD_D/out.txt"
+        fi
+    fi
     hold_end
     return 1
 }
@@ -1482,6 +1529,19 @@ keep_change() {
             return 1
         fi
         K_TRIES=$((K_TRIES + 1))
+        case "$HOLD_WHY" in
+            *"filter is not loaded"*) _cause=missing_filter ;;
+            *"app package was not found"*) _cause=missing_apk ;;
+            *"helper class"*) _cause=missing_class ;;
+            *"denied access"*) _cause=access_denied ;;
+            *"dex cache"*) _cause=dex_cache ;;
+            *"did not answer"*) _cause=helper_timeout ;;
+            *"dump does not show"*) _cause=missing_buffers ;;
+            *"silent track"*) _cause=silent_track ;;
+            *"still play into"*) _cause=unheld_sessions ;;
+            *) _cause=audio_effect ;;
+        esac
+        rate_log "hold failed reason=$_cause attempt=$K_TRIES"
         out_log "no rate change: the main output's tracks could not be held for it ($HOLD_WHY)"
         # tried again (while music plays at the next check; after a silent try when music starts),
         # unless the filter is missing or the tries are used up

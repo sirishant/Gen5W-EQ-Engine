@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.7-creta.3 (HMG-API 2.0 port)
+
+Load the track helper from the signed mod, log rate and hold outcomes under
+EQEngine and retry one missing frame count while both outputs still agree.
+A measured mismatch still restores 44.1 kHz. CarPlay keeps its own rate.
+
 ## 0.8.7-creta.2 (HMG-API 2.0 port)
 
 Uses the upstream Android launcher icon from commit 8f5cc60b. The audio
