@@ -80,6 +80,40 @@ GOOD_AFTER=45
     [ -n "$EQE_CPW_CMD" ] && CPW_CMD=$EQE_CPW_CMD
 }
 PROC=${EQE_PROC:-/proc}
+VHQ_MARK=$S/vhq_load
+HOST=nemesis
+vhq_mapped() { maps_has "$1" libaudio-resampler.so; }
+M=$D
+put_setting() { mv $S/.set_put.$$ "$SET/$1" || { rm -f $S/.set_put.$$; return 1; }; }
+first_install() { :; }
+share_state() { :; }
+if [ -n "$HMGAPI_MOD_DIR" ]; then
+    [ -f "$HMGAPI_MOD_DIR/mod.json" ] || exit 0
+    . "$HMGAPI_MOD_DIR/bin/host.sh" || exit 1
+    [ "$HOST" = hmgapi ] || exit 1
+    boot_paths
+fi
+
+# the owner of a file or folder (toolbox ls -l: the 2nd field, or the 3rd after a link count)
+owner_of() {
+    set -- $(ls -ld "$1" 2>/dev/null)
+    case "$2" in
+        ''|*[!0-9]*) echo "$2" ;;
+        *) echo "$3" ;;
+    esac
+}
+
+# A setting for the app ($1 = its name, $2 = its content): written as root's own file in state/,
+# given to the settings folder's owner, then renamed in, so nothing the app may have put in its
+# folder (a link) is written through (as act.sh's set_put).
+set_put() {
+    [ -d "$SET" ] && [ ! -L "$SET" ] || return 1
+    _sp_o=$(owner_of $SET)
+    echo "$2" > $S/.set_put.$$ || { rm -f $S/.set_put.$$; return 1; }
+    [ -n "$_sp_o" ] && chown $_sp_o:$_sp_o $S/.set_put.$$ 2>/dev/null
+    chmod 644 $S/.set_put.$$   # the app reads it
+    put_setting "$1"
+}
 # (after 0.7.6) the bind mount runs Android's own mount program: NEMESIS puts a `mount` script first
 # in its services' PATH that only handles "remount" and starts this same program for anything else,
 # one shell start later, in the race with the audio server reading its effects list. (Tests use
@@ -179,7 +213,13 @@ SNAP_MS=""
 SNAP_FX=unknown
 T_CHECK=""
 CHECKED=""
-[ -d $S ] || mkdir -p $S
+if [ "$HOST" = hmgapi ]; then
+    # HMG-API owns the mod directory. Only create state inside it.
+    mkdir $D $S 2>/dev/null
+    [ -d $S ] || exit 0
+else
+    [ -d $S ] || mkdir -p $S
+fi
 
 BID=""
 [ -f $PROC/sys/kernel/random/boot_id ] && read BID < $PROC/sys/kernel/random/boot_id
@@ -226,6 +266,8 @@ if [ -f $S/disabled ]; then
 elif [ $STRIKES -ge 2 ]; then
     echo "two starts in a row ended before EQ Engine was confirmed good" > $S/disabled
     NM_STATE=off; NM_REASON="two starts in a row ended before EQ Engine was confirmed good. Turn it back on in the app."; NM_PHASE=off
+elif [ "$HOST" = hmgapi ]; then
+    check_effects
 elif [ -f $VENDOR ]; then
     NM_STATE=refused; NM_REASON="this unit has $VENDOR, which Android reads instead; not applying"; NM_PHASE=refused
 elif [ -f $LIB ] && same_text $TARGET $CHK/factory.conf && same_text $OURS $CHK/ours.conf; then
@@ -433,7 +475,7 @@ conv_want() {
 }
 
 conv_quality() {
-    # Sets CONV to what this start uses. Leaves $S/vhq_load (read by the EQ Engine filter in the
+    # Sets CONV to what this start uses. Leaves $VHQ_MARK (read by the EQ Engine filter in the
     # audio server) exactly when it is 4; the marker is rewritten in place, never removed first,
     # so an audio server starting right now sees it. Falls back to 3 when the tables fail their
     # check. (Called directly, not in $(...): its event lines must not end up in CONV.)
@@ -441,8 +483,8 @@ conv_quality() {
     CONV=$(conv_want)
     if [ "$CONV" = 4 ]; then
         if vhq_ok; then
-            echo 1 > $S/vhq_load
-            chmod 644 $S/vhq_load
+            echo 1 > $VHQ_MARK
+            chmod 644 $VHQ_MARK
             return
         fi
         CONV=3
@@ -450,7 +492,7 @@ conv_quality() {
         chmod 644 $S/conv_fallback
         event "very high quality converter: EQ Engine's converter tables failed their check; using high quality"
     fi
-    rm -f $S/vhq_load
+    rm -f $VHQ_MARK
 }
 
 maps_has() {
@@ -470,20 +512,17 @@ conv_step_down() {
     # $1 = why. One level down from what the audio server was using (very high -> high ->
     # Android's default), kept in the settings until changed in the app; the app shows why.
     _q=$(getprop af.resampler.quality)
-    if [ -f $S/vhq_load ] || [ "$_q" = 4 ]; then
+    if [ -f $VHQ_MARK ] || [ "$_q" = 4 ]; then
         _to=3
     elif [ "$_q" = 3 ]; then
         _to=0
     else
         return
     fi
-    rm -f $S/vhq_load
+    rm -f $VHQ_MARK
     echo "$1" > $S/conv_cut
     chmod 644 $S/conv_cut
-    if [ -d $SET ]; then
-        echo $_to > $SET/converter
-        chmod 644 $SET/converter
-    fi
+    set_put converter $_to
     setprop af.resampler.quality $_to
     CONV=$_to
     event "audio converter stepped down to $_to: $1"
@@ -614,7 +653,7 @@ cap_check() {
 }
 
 reset_conv() {
-    rm -f $S/vhq_load
+    rm -f $VHQ_MARK
     setprop af.resampler.quality 0
     stop_capture
     CONV=0
@@ -680,6 +719,9 @@ set_lastboot() {
 }
 
 unmount_all() {
+    # HMG-API: nothing laid over (the filter stays in the list until the mod is removed, attached
+    # to nothing while EQ Engine is off)
+    [ "$HOST" = hmgapi ] && return 0
     lab_off
     _i=0
     while mounted && ours $TARGET $OURS && [ $_i -lt 5 ]; do
@@ -699,6 +741,7 @@ unmount_all() {
 FX_FARM=""
 fx_farm_check() {
     FX_FARM=$ZYPID
+    [ "$HOST" = hmgapi ] && return 0
     [ "$OVERLAY" = 1 ] || return 0
     real_path $TARGET
     [ "$RP" = "$TARGET" ] && return 0
@@ -721,6 +764,11 @@ stop_here() {
     [ -n "$3" ] && set_lastboot "$3"
     event "$STATE: $REASON"
     write_status
+    # HMG-API: the service stays (asleep), so hmgapid's stop takes the keeper started from it too
+    # (one process group): removing the mod or "on" (service-restart) then leaves nothing running
+    if [ "$HOST" = hmgapi ] && [ -z "$EQE_TEST_ROOT" ]; then
+        while [ -f $M/mod.json ]; do sleep 30; done
+    fi
     exit 0
 }
 
@@ -819,6 +867,7 @@ early_check() {
 }
 
 # ---- Housekeeping (after the mount)
+share_state
 chmod 755 $D $S
 # Stage 1 left some of these writable by everyone. The crash logs (raw system and kernel logs,
 # with personal data) stay readable by root only (0.7.6: they were made 644 here too), and so (after
@@ -868,7 +917,13 @@ fi
 event "EQ Engine boot step $VER starting (strikes $STRIKES)"
 [ -n "$NM_STATE" ] && stop_here "$NM_STATE" "$NM_REASON" "$NM_PHASE"
 
-if [ $PRE_MOUNTED = 1 ]; then
+if [ "$HOST" = hmgapi ]; then
+    OVERLAY=1
+    APPLIED_AT=${T_MOUNT%%.*}
+    STATE=applied
+    REASON="EQ Engine's filter is in Android's effects list (HMG-API); waiting $GOOD_AFTER s to confirm"
+    event "EQ Engine's filter is in Android's effects list (HMG-API's change)"
+elif [ $PRE_MOUNTED = 1 ]; then
     OVERLAY=1
     APPLIED_AT=$(up)
     STATE=applied
@@ -904,6 +959,7 @@ MSPID=$(ms_pid)
 FRESH_MS=""
 [ $FRESH = 1 ] && FRESH_MS=$MSPID
 event "audio server pid ${MSPID:-not found yet}"
+first_install
 # The CarPlay watch, when it is on (0.6.10): laid over the CarPlay app's JNI library now, before
 # Android starts the app (about 10 s after power-on), so the app is never restarted for it.
 if [ -f $S/cpw_want ]; then
@@ -943,6 +999,10 @@ while :; do
     if [ -f $S/disabled ]; then
         read WHY < $S/disabled
         reset_conv
+        if [ "$HOST" = hmgapi ]; then
+            OVERLAY=0
+            stop_here off "turned off ($WHY); the filter is attached to nothing (removing the mod in HMG-API takes it out of the effects list)" off
+        fi
         if unmount_all; then
             OVERLAY=0
             stop_here off "turned off ($WHY); overlay removed" off
@@ -981,10 +1041,7 @@ while :; do
             rm -f $S/rate48_sent $S/rate48
             echo "the audio server restarted right after a switch to 48 kHz" > $S/rate48_cut
             chmod 644 $S/rate48_cut
-            if [ -d $SET ]; then
-                echo 0 > $SET/rate48
-                chmod 644 $SET/rate48
-            fi
+            set_put rate48 0
             # (after 0.7.6: no Lab grace here, so a later crash in this minute is counted as
             # usual; and this start is confirmed good only 45 s after this restart)
             CR48_AT=$NOW
@@ -1046,6 +1103,7 @@ while :; do
             # start in three): no EQ, no converter tables, no 48 kHz output in it. No restart from
             # here: the rear camera runs in the same process.
             REASON="effects list overlay applied, but the audio server read its effects list before it: EQ Engine is not active until Android's audio is restarted (parked)"
+            [ "$HOST" = hmgapi ] && REASON="EQ Engine's filter is in the effects list, but the audio server running now started before it was: EQ Engine is not active until Android's audio is restarted (parked)"
             # already noted at the mount (early_check) or not: the app offers the restart either way
             _ll=""
             [ -f $S/late_list ] && read _ll < $S/late_list
@@ -1055,7 +1113,7 @@ while :; do
                 event "EQ Engine's filter is not loaded in the audio server ($MSPID): it read its effects list before the overlay. Restart Android audio once (parked)"
             fi
         elif [ "$CONV" = 4 ] && [ -n "$MSPID" ]; then
-            if maps_has $MSPID libaudio-resampler.so; then
+            if vhq_mapped $MSPID; then
                 event "very high quality converter: EQ Engine's tables are loaded in the audio server ($MSPID)"
             else
                 event "very high quality converter: EQ Engine's tables are not loaded in the audio server ($MSPID); it uses high quality's"

@@ -1,5 +1,7 @@
 # EQ Engine
 
+> **HMG-API review build 0.9.0-creta.1** · [Build, dependencies and prior observations](hmgapi/README.md). This source port targets the Creta fork with protected effects. The 0.9.0 port has no vehicle validation yet. The upstream release links and installation instructions below cover NEMESIS.
+
 **[Wiki (the manual)](https://github.com/alexkozler/Gen5W-EQ-Engine/wiki)** · [Install](#install) · [Troubleshooting](https://github.com/alexkozler/Gen5W-EQ-Engine/wiki/Troubleshooting) ·
 [Releases](https://github.com/alexkozler/Gen5W-EQ-Engine/releases) · [Verified vehicles](#verified-vehicles)
 

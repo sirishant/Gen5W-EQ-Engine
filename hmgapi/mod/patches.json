@@ -1,0 +1,8 @@
+{
+  "changes": [
+    {"type": "effects", "path": "/system/etc/audio_effects.conf", "stock": "any",
+     "companions": ["@mod/lib/libaudio-resampler.so", "@mod/lib/eqe_cpwatch.so"],
+     "libraries": {"eqengine": "@mod/lib/libeqengine.so"},
+     "effects": {"eqengine": {"library": "eqengine", "uuid": "64b3439e-9662-4040-9fd1-83f116f74988"}}}
+  ]
+}
