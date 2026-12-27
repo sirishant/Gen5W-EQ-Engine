@@ -752,7 +752,7 @@ ok "the farm shows another list: left alone, and said" "grep -q 'it is not the f
 
 echo "== 34. (0.9.0) the lists checked by the shell itself before the mount, md5 only when that finds a difference"
 # which way this shell can: dash has no \$(<file)
-WAY=text; [ "$SH" = dash ] && WAY=md5
+WAY=text; [ "${SH##*/}" = dash ] && WAY=md5
 CK=$T/root/data/eqengine/conf/checked
 countmd5() {  # the md5 programs started before the mount
     cat > $T/stubs/md5 <<'S'

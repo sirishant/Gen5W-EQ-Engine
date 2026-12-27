@@ -82,11 +82,7 @@ GOOD_AFTER=45
 PROC=${EQE_PROC:-/proc}
 VHQ_MARK=$S/vhq_load
 HOST=nemesis
-vhq_mapped() { maps_has "$1" libaudio-resampler.so; }
 M=$D
-put_setting() { mv $S/.set_put.$$ "$SET/$1" || { rm -f $S/.set_put.$$; return 1; }; }
-first_install() { :; }
-share_state() { :; }
 if [ -n "$HMGAPI_MOD_DIR" ]; then
     [ -f "$HMGAPI_MOD_DIR/mod.json" ] || exit 0
     . "$HMGAPI_MOD_DIR/bin/host.sh" || exit 1
@@ -94,26 +90,6 @@ if [ -n "$HMGAPI_MOD_DIR" ]; then
     boot_paths
 fi
 
-# the owner of a file or folder (toolbox ls -l: the 2nd field, or the 3rd after a link count)
-owner_of() {
-    set -- $(ls -ld "$1" 2>/dev/null)
-    case "$2" in
-        ''|*[!0-9]*) echo "$2" ;;
-        *) echo "$3" ;;
-    esac
-}
-
-# A setting for the app ($1 = its name, $2 = its content): written as root's own file in state/,
-# given to the settings folder's owner, then renamed in, so nothing the app may have put in its
-# folder (a link) is written through (as act.sh's set_put).
-set_put() {
-    [ -d "$SET" ] && [ ! -L "$SET" ] || return 1
-    _sp_o=$(owner_of $SET)
-    echo "$2" > $S/.set_put.$$ || { rm -f $S/.set_put.$$; return 1; }
-    [ -n "$_sp_o" ] && chown $_sp_o:$_sp_o $S/.set_put.$$ 2>/dev/null
-    chmod 644 $S/.set_put.$$   # the app reads it
-    put_setting "$1"
-}
 # (after 0.7.6) the bind mount runs Android's own mount program: NEMESIS puts a `mount` script first
 # in its services' PATH that only handles "remount" and starts this same program for anything else,
 # one shell start later, in the race with the audio server reading its effects list. (Tests use
@@ -360,6 +336,35 @@ snap_ms() {
 }
 
 [ -n "$T_MOUNT" ] && snap_ms
+
+# Keep helpers unrelated to the overlay out of the early startup path.
+if [ "$HOST" = nemesis ]; then
+    vhq_mapped() { maps_has "$1" libaudio-resampler.so; }
+    put_setting() { mv $S/.set_put.$$ "$SET/$1" || { rm -f $S/.set_put.$$; return 1; }; }
+    first_install() { :; }
+    share_state() { :; }
+fi
+
+# the owner of a file or folder (toolbox ls -l: the 2nd field, or the 3rd after a link count)
+owner_of() {
+    set -- $(ls -ld "$1" 2>/dev/null)
+    case "$2" in
+        ''|*[!0-9]*) echo "$2" ;;
+        *) echo "$3" ;;
+    esac
+}
+
+# A setting for the app ($1 = its name, $2 = its content): written as root's own file in state/,
+# given to the settings folder's owner, then renamed in, so nothing the app may have put in its
+# folder (a link) is written through (as act.sh's set_put).
+set_put() {
+    [ -d "$SET" ] && [ ! -L "$SET" ] || return 1
+    _sp_o=$(owner_of $SET)
+    echo "$2" > $S/.set_put.$$ || { rm -f $S/.set_put.$$; return 1; }
+    [ -n "$_sp_o" ] && chown $_sp_o:$_sp_o $S/.set_put.$$ 2>/dev/null
+    chmod 644 $S/.set_put.$$   # the app reads it
+    put_setting "$1"
+}
 
 up() { read _u _r < $PROC/uptime; echo "${_u%%.*}"; }
 
