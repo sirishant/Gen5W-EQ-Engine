@@ -123,7 +123,7 @@ if [ -f $T/zygote_in ]; then
     else echo $n > $T/zygote_in; fi
 fi
 # (0.9.0) the look at what plays runs beside the keeper: a round takes a moment here too
-[ -f $T/data/eqengine/share/play_want ] && /bin/sleep 0.08
+if [ -f $T/data/eqengine/share/play_want ] || [ -f $T/data/data/com.eqengine.app/eqengine/share/play_want ]; then /bin/sleep 0.08; fi
 # Allow background jobs (especially dumpsys under dump_to's simulated timeout)
 # to run between ticks. The hold helper needs longer to publish its state.
 if [ -d $T/data/eqengine/state/hold ] || [ -d $T/data/eqengine/var/state/hold ]; then
@@ -784,10 +784,10 @@ D
     cat > $T/stubs/dumpsys <<'S'
 #!/bin/sh
 [ "$1" = media.audio_flinger ] || exit 0
-echo dump >> /tmp/eqeact/dumps.log
+echo dump >> $EQEACT_ROOT/dumps.log
 # the look at what plays hangs (told by where its output goes), the keeper's own dumps do not
-[ -f /tmp/eqeact/play_hang ] && [ "$(readlink /proc/$$/fd/1)" = /tmp/eqeact/dev/eqengine-play.txt ] && exec /bin/sleep 60
-cat /tmp/eqeact/play_dump
+[ -f $EQEACT_ROOT/play_hang ] && [ "$(readlink /proc/$$/fd/1)" = $EQEACT_ROOT/dev/eqengine-play.txt ] && exec /bin/sleep 60
+cat $EQEACT_ROOT/play_dump
 S
     chmod +x $T/stubs/dumpsys; rm -f $T/dumps.log
     # the link plays at 48 kHz already: the keeper has nothing to switch
@@ -821,7 +821,14 @@ ok "plays: an audio server that does not answer: the look ends after 5 s, what w
 # HMG-API uses a signed mod APK and a private var/ directory. Exercise the
 # production keeper with the existing mocked AudioFlinger and ALSA counters.
 hmg_keep() (
-    labsetup
+    if [ "$3" = playing ]; then
+        playsetup "A 44100"
+        want
+        mkdir -p "$T/data/data/com.eqengine.app/eqengine/share"
+        mv "$T/data/eqengine/share/play_want" "$T/data/data/com.eqengine.app/eqengine/share/"
+    else
+        labsetup
+    fi
     export HMGAPI_MOD_DIR=$T/data/eqengine
     mkdir -p "$HMGAPI_MOD_DIR/bin"
     cp "$R/pkg/bin/host.sh" "$HMGAPI_MOD_DIR/bin/"
@@ -839,6 +846,8 @@ hmg_keep() (
     keep 10
 )
 hlog=$T/data/eqengine/var/logger
+hmg_keep 0 accept playing
+ok "HMG: rate request in the app share produces state in the mod directory" "grep -q '^track=1211 3 44100$' $T/data/eqengine/var/state/playing && test -s $T/data/eqengine/var/state/cp_android"
 hmg_keep 1 accept
 ok "HMG: one lost measurement rechecks without a second switch" "[ $(nsets) = 1 ] && grep -q 'state=48k want=1 mixer=48000 link=48000 fps=48000' $hlog && [ $(grep -c 'retrying the link' $hlog) = 1 ]"
 hmg_keep 2 accept

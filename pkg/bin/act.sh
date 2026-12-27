@@ -1756,9 +1756,9 @@ play_tick() {
         play_take
         return 0
     fi
-    [ -f $D/share/play_want ] && [ -n "$K_PID" ] || return 0
+    [ -f $SHARE/play_want ] && [ -n "$K_PID" ] || return 0
     _pw=""; _pp=""
-    read -r _pw _pp _px < $D/share/play_want
+    read -r _pw _pp _px < $SHARE/play_want
     case "$_pw" in ''|*[!0-9]*|??????????*) return 0 ;; esac
     case "$_pp" in ''|*[!0-9]*|????*) return 0 ;; esac
     up_now

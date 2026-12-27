@@ -9,8 +9,8 @@ import java.io.FileOutputStream;
  * and read() takes what it found. On the background thread only.
  */
 final class NowPlaying {
-    private static final String WANT = "/data/eqengine/share/play_want";
-    private static final String FILE = "/data/eqengine/state/playing", CP_ANDROID = "/data/eqengine/state/cp_android";
+    private static final String WANT = Host.SHARE + "/play_want";
+    private static final String FILE = Host.STATE_DIR + "/playing", CP_ANDROID = Host.STATE_DIR + "/cp_android";
     /** The keeper takes a request for 8 s. */
     private static final int ASK_EVERY_S = 4;
     private static int askedAt = -1000, askedFor;
