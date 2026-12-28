@@ -1,3 +1,5 @@
+> **[Creta Electric India · 0.9.0-creta.1](CRETA-260902.md)** · SU2IEV 260902 source snapshot, 28 December 2026. The general project documentation follows.
+
 # EQ Engine
 
 > **HMG-API review build 0.9.0-creta.1** · [Build, dependencies and prior observations](hmgapi/README.md). This source port targets the Creta fork with protected effects. The 0.9.0 port has no vehicle validation yet. The upstream release links and installation instructions below cover NEMESIS.
